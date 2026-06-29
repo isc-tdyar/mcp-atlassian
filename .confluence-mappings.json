@@ -8,5 +8,15 @@
     "page_id": "mock_page_id",
     "content_hash": "8c5c7e36500bddb803c3df16779781d8",
     "last_sync": "2025-08-17T17:02:50.599677Z"
+  },
+  "/Users/tdyar/ws/iris-ai/docs/READY-2026-DASHBOARD-CONFLUENCE.md": {
+    "page_id": "1172162637",
+    "content_hash": "93cfed2660a69aefb43fa21c45f000c4",
+    "last_sync": "2026-03-24T20:24:46.007571Z"
+  },
+  "/tmp/arno-index.md": {
+    "page_id": "1216485481",
+    "content_hash": "0bfa5ab1bf0a5896a28828e9c51da7eb",
+    "last_sync": "2026-05-28T17:36:03.070167Z"
   }
 }
