@@ -31,7 +31,7 @@ class MarkdownSyncConfig:
     convert_links: bool = True
     handle_attachments: bool = False
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Initialize default values after dataclass creation."""
         if self.required_frontmatter is None:
             self.required_frontmatter = []

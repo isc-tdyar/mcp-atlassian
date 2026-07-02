@@ -9,7 +9,6 @@ from pydantic import Field
 
 from ...servers.dependencies import get_confluence_fetcher
 from ...utils.decorators import convert_empty_defaults_to_none
-from ..pages import PagesMixin
 from .sync import ConflictStrategy, MarkdownSyncEngine, SyncMode
 
 logger = logging.getLogger("mcp-atlassian.confluence.markdown_sync")
@@ -22,10 +21,11 @@ async def sync_markdown_to_page(
         str,
         Field(
             description=(
-                "Path to the markdown file to sync. The file should contain valid markdown content "
-                "and optionally YAML frontmatter with Confluence metadata. "
-                "Can be relative (e.g., './docs/project-overview.md') or absolute path. "
-                "Relative paths are resolved from the current workspace directory."
+                "Path to the markdown file to sync. The file should contain valid"
+                " markdown content and optionally YAML frontmatter with Confluence"
+                " metadata. Can be relative (e.g., './docs/project-overview.md')"
+                " or absolute path. Relative paths are resolved from the current"
+                " workspace directory."
             )
         ),
     ],
@@ -42,9 +42,10 @@ async def sync_markdown_to_page(
         str,
         Field(
             description=(
-                "(Optional) ID of the parent page under which to create the new page. "
-                "If not provided and preserve_hierarchy is enabled, the system will "
-                "attempt to determine the parent based on the file's directory structure."
+                "(Optional) ID of the parent page under which to create the new"
+                " page. If not provided and preserve_hierarchy is enabled, the"
+                " system will attempt to determine the parent based on the file's"
+                " directory structure."
             ),
             default="",
         ),
@@ -53,9 +54,9 @@ async def sync_markdown_to_page(
         str,
         Field(
             description=(
-                "Synchronization mode: 'create' (only create new pages), "
-                "'update' (only update existing pages), or 'auto' (create or update as needed). "
-                "Default is 'auto'."
+                "Synchronization mode: 'create_only' (only create new pages),"
+                " 'update_only' (only update existing pages), or 'auto'"
+                " (create or update as needed). Default is 'auto'."
             ),
             default="auto",
         ),
@@ -64,15 +65,15 @@ async def sync_markdown_to_page(
         str,
         Field(
             description=(
-                "How to handle conflicts when both local and remote content have changed: "
-                "'overwrite' (overwrite remote changes), 'skip' (skip conflicted files), "
-                "'prompt' (prompt for resolution), or 'merge' (attempt to merge changes). "
-                "Default is 'prompt'."
+                "How to handle conflicts when both local and remote content have"
+                " changed: 'overwrite' (overwrite remote changes), 'skip' (skip"
+                " conflicted files), 'prompt' (prompt for resolution), or 'merge'"
+                " (attempt to merge changes). Default is 'prompt'."
             ),
             default="prompt",
         ),
     ] = "prompt",
-    dry_run: Annotated[
+    dry_run: Annotated[  # noqa: FBT001, FBT002
         bool,
         Field(
             description=(
@@ -104,7 +105,14 @@ async def sync_markdown_to_page(
     """
     # Log function entry with parameters
     logger.info(
-        f"Starting confluence_sync_markdown_to_page: file_path={file_path}, space_key={space_key}, parent_id={parent_id}, sync_mode={sync_mode}, conflict_strategy={conflict_strategy}, dry_run={dry_run}"
+        "Starting confluence_sync_markdown_to_page: file_path=%s, space_key=%s,"
+        " parent_id=%s, sync_mode=%s, conflict_strategy=%s, dry_run=%s",
+        file_path,
+        space_key,
+        parent_id,
+        sync_mode,
+        conflict_strategy,
+        dry_run,
     )
 
     try:
@@ -116,7 +124,9 @@ async def sync_markdown_to_page(
             current_workspace = os.getcwd()
             resolved_file_path = os.path.join(current_workspace, file_path)
             logger.debug(
-                f"Converting relative path {file_path} to absolute: {resolved_file_path}"
+                "Converting relative path %s to absolute: %s",
+                file_path,
+                resolved_file_path,
             )
         else:
             resolved_file_path = file_path
@@ -141,7 +151,7 @@ async def sync_markdown_to_page(
         # Get the Confluence client
         logger.debug("Retrieving Confluence client from context")
         confluence_fetcher = await get_confluence_fetcher(ctx)
-        confluence_client = PagesMixin(confluence_fetcher.config)
+        confluence_client = confluence_fetcher
         logger.debug(
             f"Confluence client initialized with URL: {confluence_fetcher.config.url}"
         )
@@ -158,14 +168,23 @@ async def sync_markdown_to_page(
 
         # Convert string parameters to enums
         logger.debug(
-            f"Converting parameters to enums: sync_mode={sync_mode}, conflict_strategy={conflict_strategy}"
+            "Converting parameters to enums: sync_mode=%s, conflict_strategy=%s",
+            sync_mode,
+            conflict_strategy,
         )
         sync_mode_enum = SyncMode(sync_mode)
         conflict_strategy_enum = ConflictStrategy(conflict_strategy)
 
         # Perform the sync
         logger.debug(
-            f"About to call sync_markdown_to_page with parameters: file_path={resolved_file_path}, space_key={space_key}, parent_id={parent_id if parent_id else None}, sync_mode={sync_mode_enum}, conflict_strategy={conflict_strategy_enum}, dry_run={dry_run}"
+            "About to call sync_markdown_to_page: file_path=%s, space_key=%s,"
+            " parent_id=%s, sync_mode=%s, conflict_strategy=%s, dry_run=%s",
+            resolved_file_path,
+            space_key,
+            parent_id if parent_id else None,
+            sync_mode_enum,
+            conflict_strategy_enum,
+            dry_run,
         )
         result = sync_engine.sync_markdown_to_page(
             file_path=resolved_file_path,
@@ -176,7 +195,10 @@ async def sync_markdown_to_page(
             dry_run=dry_run,
         )
         logger.debug(
-            f"Sync operation completed with result: success={result.success}, message={result.message}, page_id={result.page_id}"
+            "Sync operation completed: success=%s, message=%s, page_id=%s",
+            result.success,
+            result.message,
+            result.page_id,
         )
 
         # Format response
@@ -194,7 +216,7 @@ async def sync_markdown_to_page(
 
         return json.dumps(response, indent=2, ensure_ascii=False)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to sync markdown file {file_path}: {e}", exc_info=True)
         error_response = {
             "success": False,
@@ -212,9 +234,9 @@ async def sync_page_to_markdown(
         str,
         Field(
             description=(
-                "Confluence page ID to export to markdown. "
-                "For example, in the URL 'https://example.atlassian.net/wiki/spaces/TEAM/pages/123456789/Page+Title', "
-                "the page ID is '123456789'."
+                "Confluence page ID to export to markdown. For example, in the URL"
+                " 'https://example.atlassian.net/wiki/spaces/TEAM/pages/123456789"
+                "/Page+Title', the page ID is '123456789'."
             )
         ),
     ],
@@ -228,7 +250,7 @@ async def sync_page_to_markdown(
             )
         ),
     ],
-    include_attachments: Annotated[
+    include_attachments: Annotated[  # noqa: FBT001, FBT002
         bool,
         Field(
             description=(
@@ -238,7 +260,7 @@ async def sync_page_to_markdown(
             default=False,
         ),
     ] = False,
-    dry_run: Annotated[
+    dry_run: Annotated[  # noqa: FBT001, FBT002
         bool,
         Field(
             description=(
@@ -269,7 +291,7 @@ async def sync_page_to_markdown(
     try:
         # Get the Confluence client
         confluence_fetcher = await get_confluence_fetcher(ctx)
-        confluence_client = PagesMixin(confluence_fetcher.config)
+        confluence_client = confluence_fetcher
 
         # Initialize sync engine
         sync_config = {
@@ -301,7 +323,7 @@ async def sync_page_to_markdown(
 
         return json.dumps(response, indent=2, ensure_ascii=False)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to export page {page_id}: {e}")
         error_response = {
             "success": False,
@@ -338,8 +360,8 @@ async def sync_markdown_batch(
         str,
         Field(
             description=(
-                "Synchronization mode for all files: 'create', 'update', or 'auto'. "
-                "Default is 'auto'."
+                "Synchronization mode for all files: 'create_only',"
+                " 'update_only', or 'auto'. Default is 'auto'."
             ),
             default="auto",
         ),
@@ -354,7 +376,7 @@ async def sync_markdown_batch(
             default="prompt",
         ),
     ] = "prompt",
-    preserve_hierarchy: Annotated[
+    preserve_hierarchy: Annotated[  # noqa: FBT001, FBT002
         bool,
         Field(
             description=(
@@ -364,7 +386,7 @@ async def sync_markdown_batch(
             default=True,
         ),
     ] = True,
-    dry_run: Annotated[
+    dry_run: Annotated[  # noqa: FBT001, FBT002
         bool,
         Field(
             description=(
@@ -395,7 +417,14 @@ async def sync_markdown_batch(
     """
     # Log function entry with parameters
     logger.info(
-        f"Starting confluence_sync_markdown_batch: files={files}, space_key={space_key}, sync_mode={sync_mode}, conflict_strategy={conflict_strategy}, preserve_hierarchy={preserve_hierarchy}, dry_run={dry_run}"
+        "Starting confluence_sync_markdown_batch: files=%s, space_key=%s,"
+        " sync_mode=%s, conflict_strategy=%s, preserve_hierarchy=%s, dry_run=%s",
+        files,
+        space_key,
+        sync_mode,
+        conflict_strategy,
+        preserve_hierarchy,
+        dry_run,
     )
 
     try:
@@ -405,7 +434,7 @@ async def sync_markdown_batch(
         # Get the Confluence client
         logger.debug("Retrieving Confluence client from context for batch sync")
         confluence_fetcher = await get_confluence_fetcher(ctx)
-        confluence_client = PagesMixin(confluence_fetcher.config)
+        confluence_client = confluence_fetcher
         logger.debug(
             f"Confluence client initialized with URL: {confluence_fetcher.config.url}"
         )
@@ -427,30 +456,37 @@ async def sync_markdown_batch(
             if "*" in file_pattern or "?" in file_pattern:
                 # It's a glob pattern
                 logger.debug(f"Processing glob pattern: {file_pattern}")
-                # Check if the pattern is absolute, if not make it relative to current workspace
+                # If not absolute, make relative to current workspace
                 if not os.path.isabs(file_pattern):
                     # Make pattern relative to current workspace directory
                     current_workspace = os.getcwd()
                     absolute_pattern = os.path.join(current_workspace, file_pattern)
                     logger.debug(
-                        f"Converting relative pattern {file_pattern} to absolute: {absolute_pattern}"
+                        "Converting relative pattern %s to absolute: %s",
+                        file_pattern,
+                        absolute_pattern,
                     )
                 else:
                     absolute_pattern = file_pattern
                 matched_files = glob.glob(absolute_pattern, recursive=True)
                 logger.debug(
-                    f"Glob pattern {absolute_pattern} matched {len(matched_files)} files: {matched_files}"
+                    "Glob pattern %s matched %d files: %s",
+                    absolute_pattern,
+                    len(matched_files),
+                    matched_files,
                 )
                 expanded_files.extend(matched_files)
             else:
                 # It's a direct file path
                 logger.debug(f"Processing direct file path: {file_pattern}")
-                # Check if the path is absolute, if not make it relative to current workspace
+                # If not absolute, make relative to current workspace
                 if not os.path.isabs(file_pattern):
                     current_workspace = os.getcwd()
                     absolute_file_path = os.path.join(current_workspace, file_pattern)
                     logger.debug(
-                        f"Converting relative path {file_pattern} to absolute: {absolute_file_path}"
+                        "Converting relative path %s to absolute: %s",
+                        file_pattern,
+                        absolute_file_path,
                     )
                 else:
                     absolute_file_path = file_pattern
@@ -461,7 +497,7 @@ async def sync_markdown_batch(
                     logger.warning(f"File not found: {absolute_file_path}")
 
         # Remove duplicates and sort
-        expanded_files = sorted(list(set(expanded_files)))
+        expanded_files = sorted(set(expanded_files))
         logger.info(
             f"Final expanded file list: {len(expanded_files)} files - {expanded_files}"
         )
@@ -480,7 +516,9 @@ async def sync_markdown_batch(
 
         # Convert string parameters to enums
         logger.debug(
-            f"Converting parameters to enums: sync_mode={sync_mode}, conflict_strategy={conflict_strategy}"
+            "Converting parameters to enums: sync_mode=%s, conflict_strategy=%s",
+            sync_mode,
+            conflict_strategy,
         )
         sync_mode_enum = SyncMode(sync_mode)
         conflict_strategy_enum = ConflictStrategy(conflict_strategy)
@@ -493,10 +531,19 @@ async def sync_markdown_batch(
         for file_path in expanded_files:
             try:
                 logger.info(
-                    f"Processing file {successful + failed + 1}/{len(expanded_files)}: {file_path}"
+                    "Processing file %d/%d: %s",
+                    successful + failed + 1,
+                    len(expanded_files),
+                    file_path,
                 )
                 logger.debug(
-                    f"About to call sync_markdown_to_page for file: {file_path} with space_key={space_key}, sync_mode={sync_mode_enum}, conflict_strategy={conflict_strategy_enum}, dry_run={dry_run}"
+                    "About to call sync_markdown_to_page for file: %s"
+                    " space_key=%s, sync_mode=%s, conflict_strategy=%s, dry_run=%s",
+                    file_path,
+                    space_key,
+                    sync_mode_enum,
+                    conflict_strategy_enum,
+                    dry_run,
                 )
 
                 result = sync_engine.sync_markdown_to_page(
@@ -508,7 +555,11 @@ async def sync_markdown_batch(
                 )
 
                 logger.debug(
-                    f"Sync result for {file_path}: success={result.success}, message={result.message}, page_id={result.page_id}"
+                    "Sync result for %s: success=%s, message=%s, page_id=%s",
+                    file_path,
+                    result.success,
+                    result.message,
+                    result.page_id,
                 )
 
                 file_result = {
@@ -523,7 +574,9 @@ async def sync_markdown_batch(
                 if result.success:
                     successful += 1
                     logger.info(
-                        f"Successfully synced file: {file_path} -> page_id: {result.page_id}"
+                        "Successfully synced file: %s -> page_id: %s",
+                        file_path,
+                        result.page_id,
                     )
                 else:
                     failed += 1
@@ -531,7 +584,7 @@ async def sync_markdown_batch(
                         f"Failed to sync file: {file_path} - {result.message}"
                     )
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.error(f"Failed to sync file {file_path}: {e}", exc_info=True)
                 file_result = {
                     "file_path": file_path,
@@ -546,7 +599,9 @@ async def sync_markdown_batch(
         # Format response
         response = {
             "success": failed == 0,
-            "message": f"Batch sync completed: {successful} successful, {failed} failed",
+            "message": (
+                f"Batch sync completed: {successful} successful, {failed} failed"
+            ),
             "results": results,
             "summary": {
                 "total": len(expanded_files),
@@ -561,7 +616,7 @@ async def sync_markdown_batch(
         )
         return json.dumps(response, indent=2, ensure_ascii=False)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to perform batch sync: {e}", exc_info=True)
         error_response = {
             "success": False,
