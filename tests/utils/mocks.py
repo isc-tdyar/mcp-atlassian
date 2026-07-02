@@ -66,7 +66,10 @@ class MockEnvironment:
             "CONFLUENCE_USERNAME": auth_config["username"],
             "CONFLUENCE_API_TOKEN": auth_config["api_token"],
         }
-        with patch.dict(os.environ, env_vars, clear=False):
+        with patch.dict(os.environ, env_vars, clear=False) as env_dict:
+            # Remove tool-filter vars so tests aren't affected by local .env
+            env_dict.pop("ENABLED_TOOLS", None)
+            env_dict.pop("TOOLSETS", None)
             yield env_vars
 
     @staticmethod

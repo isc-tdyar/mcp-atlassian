@@ -39,11 +39,12 @@ class SyncResult:
 
     def __init__(
         self,
+        *,
         success: bool,
         message: str,
         page_id: str | None = None,
         details: dict | None = None,
-    ):
+    ) -> None:
         self.success = success
         self.message = message
         self.page_id = page_id
@@ -61,7 +62,7 @@ class MarkdownSyncEngine:
         self,
         confluence_client: ConfluenceFetcher,
         config: dict[str, Any] | None = None,
-    ):
+    ) -> None:
         """
         Initialize the sync engine.
 
@@ -93,7 +94,7 @@ class MarkdownSyncEngine:
         parent_id: str | None = None,
         sync_mode: SyncMode = SyncMode.AUTO,
         conflict_strategy: ConflictStrategy = ConflictStrategy.PROMPT,
-        dry_run: bool = False,
+        dry_run: bool = False,  # noqa: FBT001, FBT002
     ) -> SyncResult:
         """
         Sync a markdown file to a Confluence page.
@@ -128,10 +129,11 @@ class MarkdownSyncEngine:
                     target_page = self._get_page_by_id(target_page_id)
                     if not target_page:
                         logger.warning(
-                            f"Mapped page {target_page_id} not found, will search for match"
+                            f"Mapped page {target_page_id} not found,"
+                            " will search for match"
                         )
                         target_page = self._find_target_page(parsed_file, space_key)
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     logger.warning(f"Failed to get mapped page {target_page_id}: {e}")
                     target_page = self._find_target_page(parsed_file, space_key)
             else:
@@ -142,15 +144,21 @@ class MarkdownSyncEngine:
                 operation = "update"
                 if sync_mode == SyncMode.CREATE_ONLY:
                     return SyncResult(
-                        False,
-                        f"Page already exists and sync_mode is CREATE_ONLY: {target_page['title']}",
+                        success=False,
+                        message=(
+                            "Page already exists and sync_mode is CREATE_ONLY:"
+                            f" {target_page['title']}"
+                        ),
                     )
             else:
                 operation = "create"
                 if sync_mode == SyncMode.UPDATE_ONLY:
                     return SyncResult(
-                        False,
-                        f"No existing page found and sync_mode is UPDATE_ONLY: {parsed_file.title}",
+                        success=False,
+                        message=(
+                            "No existing page found and sync_mode is UPDATE_ONLY:"
+                            f" {parsed_file.title}"
+                        ),
                     )
 
             # Handle conflicts for updates
@@ -172,8 +180,11 @@ class MarkdownSyncEngine:
             # Preview mode
             if dry_run:
                 return SyncResult(
-                    True,
-                    f"DRY RUN: Would {operation} page '{parsed_file.title}' in space {space_key}",
+                    success=True,
+                    message=(
+                        f"DRY RUN: Would {operation} page"
+                        f" '{parsed_file.title}' in space {space_key}"
+                    ),
                     details={
                         "operation": operation,
                         "title": parsed_file.title,
@@ -193,8 +204,11 @@ class MarkdownSyncEngine:
 
             # Update mappings on success
             if result.success and result.page_id:
+                remote_version = (
+                    result.details.get("remote_version") if result.details else None
+                )
                 self._update_mapping(
-                    file_path, result.page_id, parsed_file.content_hash
+                    file_path, result.page_id, parsed_file.content_hash, remote_version
                 )
 
             return result
@@ -203,16 +217,18 @@ class MarkdownSyncEngine:
             raise
         except Exception as e:
             logger.error(f"Failed to sync {file_path}: {e}")
+            msg = f"Sync operation failed: {e}"
             raise MarkdownSyncError(
-                f"Sync operation failed: {e}",
+                msg,
                 code="SYNC_ERROR",
                 details={"file_path": file_path, "error": str(e)},
-            )
+            ) from e
 
     def sync_page_to_markdown(
         self,
         page_id: str,
         output_path: str,
+        *,
         include_attachments: bool = False,
         dry_run: bool = False,
     ) -> SyncResult:
@@ -236,7 +252,7 @@ class MarkdownSyncEngine:
                 page_id, expand=["body.storage", "version", "space"]
             )
             if not page:
-                return SyncResult(False, f"Page not found: {page_id}")
+                return SyncResult(success=False, message=f"Page not found: {page_id}")
 
             # Convert to markdown
             storage_content = page.get("body", {}).get("storage", {}).get("value", "")
@@ -253,8 +269,11 @@ class MarkdownSyncEngine:
             # Preview mode
             if dry_run:
                 return SyncResult(
-                    True,
-                    f"DRY RUN: Would write {len(full_content)} characters to {output_path}",
+                    success=True,
+                    message=(
+                        f"DRY RUN: Would write {len(full_content)}"
+                        f" characters to {output_path}"
+                    ),
                     details={
                         "page_id": page_id,
                         "page_title": page.get("title"),
@@ -271,27 +290,33 @@ class MarkdownSyncEngine:
             # Update mappings
             import hashlib
 
-            content_hash = hashlib.md5(full_content.encode("utf-8")).hexdigest()
-            self._update_mapping(output_path, page_id, content_hash)
+            content_hash = hashlib.md5(  # noqa: S324
+                full_content.encode("utf-8"), usedforsecurity=False
+            ).hexdigest()
+            remote_version = page.get("version", {}).get("number")
+            self._update_mapping(output_path, page_id, content_hash, remote_version)
 
             logger.info(f"Successfully synced page to markdown: {output_path}")
             return SyncResult(
-                True,
-                f"Successfully synced page '{page.get('title')}' to {output_path}",
+                success=True,
+                message=(
+                    f"Successfully synced page '{page.get('title')}' to {output_path}"
+                ),
                 page_id=page_id,
             )
 
         except Exception as e:
             logger.error(f"Failed to sync page {page_id} to markdown: {e}")
+            msg = f"Page to markdown sync failed: {e}"
             raise MarkdownSyncError(
-                f"Page to markdown sync failed: {e}",
+                msg,
                 code="PAGE_TO_MARKDOWN_ERROR",
                 details={
                     "page_id": page_id,
                     "output_path": output_path,
                     "error": str(e),
                 },
-            )
+            ) from e
 
     def _find_target_page(
         self, parsed_file: ParsedMarkdownFile, space_key: str
@@ -305,7 +330,7 @@ class MarkdownSyncEngine:
             return self.matcher.find_matching_page(
                 parsed_file.title, space_key, pages, parsed_file.frontmatter
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Failed to find target page: {e}")
             return None
 
@@ -321,13 +346,13 @@ class MarkdownSyncEngine:
                 {
                     "id": page.id,
                     "title": page.title,
-                    "space": {"key": page.space_key},
+                    "space": {"key": page.space.key if page.space else ""},
                     "body": {"storage": {"value": page.content}},
                     "version": {"number": page.version},
                 }
                 for page in search_results
             ]
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to search pages in space {space_key}: {e}")
             return []
 
@@ -349,7 +374,7 @@ class MarkdownSyncEngine:
                 "body": {"storage": {"value": page.content}},
                 "version": {"number": page.version.number if page.version else 0},
             }
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to get page {page_id}: {e}")
             return None
 
@@ -359,9 +384,10 @@ class MarkdownSyncEngine:
         """Check for sync conflicts."""
         mapping = self.mappings.get(parsed_file.file_path, {})
         last_sync_hash = mapping.get("content_hash")
+        last_sync_version = mapping.get("remote_version")
 
         return self.matcher.detect_conflicts(
-            parsed_file.content_hash, target_page, last_sync_hash
+            parsed_file.content_hash, target_page, last_sync_hash, last_sync_version
         )
 
     def _handle_conflict(
@@ -374,22 +400,26 @@ class MarkdownSyncEngine:
         """Handle sync conflicts based on strategy."""
         if strategy == ConflictStrategy.SKIP:
             return SyncResult(
-                False,
-                f"Skipping due to conflict ({conflict_type}): {parsed_file.title}",
+                success=False,
+                message=(
+                    f"Skipping due to conflict ({conflict_type}): {parsed_file.title}"
+                ),
             )
         elif strategy == ConflictStrategy.OVERWRITE:
             logger.warning(f"Overwriting remote changes for {parsed_file.title}")
-            return SyncResult(True, "Proceeding with overwrite")
+            return SyncResult(success=True, message="Proceeding with overwrite")
         elif strategy == ConflictStrategy.PROMPT:
             # In a real implementation, this would prompt the user
             logger.warning(
-                f"Conflict detected ({conflict_type}) for {parsed_file.title}, proceeding with overwrite"
+                f"Conflict detected ({conflict_type}) for {parsed_file.title},"
+                " proceeding with overwrite"
             )
-            return SyncResult(True, "User chose to overwrite")
+            return SyncResult(success=True, message="User chose to overwrite")
         else:  # MERGE
             # Merge strategy would be complex to implement
             return SyncResult(
-                False, f"Merge strategy not yet implemented for {parsed_file.title}"
+                success=False,
+                message=f"Merge strategy not yet implemented for {parsed_file.title}",
             )
 
     def _suggest_parent_page(self, file_path: str, space_key: str) -> str | None:
@@ -399,7 +429,7 @@ class MarkdownSyncEngine:
             return self.matcher.suggest_page_hierarchy(
                 file_path, self.sync_directory, pages
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Failed to suggest parent page: {e}")
             return None
 
@@ -408,59 +438,67 @@ class MarkdownSyncEngine:
     ) -> SyncResult:
         """Create a new Confluence page."""
         try:
-            # Use the client to create the page
             created_page = self.client.create_page(
                 space_key=space_key,
                 title=parsed_file.title,
-                body=parsed_file.confluence_content,
+                body=parsed_file.markdown_content,
                 parent_id=parent_id,
-                is_markdown=False,  # Content is already in storage format
+                is_markdown=True,
             )
 
             logger.info(f"Successfully created page: {parsed_file.title}")
+            remote_version = (
+                created_page.version.number if created_page.version else None
+            )
             return SyncResult(
-                True,
-                f"Successfully created page: {parsed_file.title}",
+                success=True,
+                message=f"Successfully created page: {parsed_file.title}",
                 page_id=created_page.id,
+                details={"remote_version": remote_version},
             )
 
         except Exception as e:
             logger.error(f"Failed to create page {parsed_file.title}: {e}")
+            msg = f"Failed to create page: {e}"
             raise MarkdownSyncError(
-                f"Failed to create page: {e}",
+                msg,
                 code="PAGE_CREATE_ERROR",
                 details={"title": parsed_file.title, "error": str(e)},
-            )
+            ) from e
 
     def _update_page(
         self, parsed_file: ParsedMarkdownFile, target_page: dict[str, Any]
     ) -> SyncResult:
         """Update an existing Confluence page."""
         try:
-            # Use the client to update the page
             page_id = target_page["id"]
 
             updated_page = self.client.update_page(
                 page_id=page_id,
                 title=parsed_file.title,
-                body=parsed_file.confluence_content,
-                is_markdown=False,  # Content is already in storage format
+                body=parsed_file.markdown_content,
+                is_markdown=True,
             )
 
             logger.info(f"Successfully updated page: {parsed_file.title}")
+            remote_version = (
+                updated_page.version.number if updated_page.version else None
+            )
             return SyncResult(
-                True,
-                f"Successfully updated page: {parsed_file.title}",
+                success=True,
+                message=f"Successfully updated page: {parsed_file.title}",
                 page_id=updated_page.id,
+                details={"remote_version": remote_version},
             )
 
         except Exception as e:
             logger.error(f"Failed to update page {target_page.get('title')}: {e}")
+            msg = f"Failed to update page: {e}"
             raise MarkdownSyncError(
-                f"Failed to update page: {e}",
+                msg,
                 code="PAGE_UPDATE_ERROR",
                 details={"page_id": target_page.get("id"), "error": str(e)},
-            )
+            ) from e
 
     def _load_mappings(self) -> dict[str, dict[str, Any]]:
         """Load file-to-page mappings from disk."""
@@ -469,29 +507,38 @@ class MarkdownSyncEngine:
                 with open(self.mapping_file, encoding="utf-8") as f:
                     return json.load(f)
             return {}
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Failed to load mappings from {self.mapping_file}: {e}")
             return {}
 
-    def _save_mappings(self):
+    def _save_mappings(self) -> None:
         """Save file-to-page mappings to disk."""
         try:
             with open(self.mapping_file, "w", encoding="utf-8") as f:
                 json.dump(self.mappings, f, indent=2)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to save mappings to {self.mapping_file}: {e}")
 
-    def _update_mapping(self, file_path: str, page_id: str, content_hash: str):
+    def _update_mapping(
+        self,
+        file_path: str,
+        page_id: str,
+        content_hash: str,
+        remote_version: int | None = None,
+    ) -> None:
         """Update the mapping for a file."""
-        self.mappings[file_path] = {
+        entry: dict[str, Any] = {
             "page_id": page_id,
             "content_hash": content_hash,
             "last_sync": self._get_current_timestamp(),
         }
+        if remote_version is not None:
+            entry["remote_version"] = remote_version
+        self.mappings[file_path] = entry
         self._save_mappings()
 
     def _get_current_timestamp(self) -> str:
         """Get current timestamp in ISO format."""
-        from datetime import datetime
+        from datetime import datetime, timezone
 
-        return datetime.utcnow().isoformat() + "Z"
+        return datetime.now(tz=timezone.utc).isoformat()

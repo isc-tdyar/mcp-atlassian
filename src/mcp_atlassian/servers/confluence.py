@@ -38,14 +38,14 @@ confluence_mcp = FastMCP(
 )
 
 # Register imported sync tools with FastMCP decorators
-sync_markdown_to_page = confluence_mcp.tool(tags={"confluence", "sync", "write"})(
-    sync_markdown_to_page
-)
-sync_page_to_markdown = confluence_mcp.tool(tags={"confluence", "sync", "read"})(
-    sync_page_to_markdown
-)
+sync_markdown_to_page = confluence_mcp.tool(
+    tags={"confluence", "sync", "write", "toolset:confluence_markdown_sync"}
+)(sync_markdown_to_page)
+sync_page_to_markdown = confluence_mcp.tool(
+    tags={"confluence", "sync", "read", "toolset:confluence_markdown_sync"}
+)(sync_page_to_markdown)
 sync_markdown_batch = confluence_mcp.tool(
-    tags={"confluence", "sync", "batch", "write"}
+    tags={"confluence", "sync", "batch", "write", "toolset:confluence_markdown_sync"}
 )(sync_markdown_batch)
 
 

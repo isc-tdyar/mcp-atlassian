@@ -14,7 +14,8 @@ from md2conf.converter import (
 )
 from md2conf.metadata import ConfluenceSiteMetadata
 
-# Handle md2conf API changes: elements_from_string may be renamed to elements_from_strings
+# Handle md2conf API changes: elements_from_string may be renamed
+# to elements_from_strings
 try:
     from md2conf.converter import elements_from_string
 except ImportError:
@@ -37,7 +38,12 @@ class ConfluencePreprocessor(BasePreprocessor):
         """
         super().__init__(base_url=base_url)
 
-    def markdown_to_confluence_storage(self, markdown_content: str) -> str:
+    def markdown_to_confluence_storage(
+        self,
+        markdown_content: str,
+        *,
+        enable_heading_anchors: bool = False,
+    ) -> str:
         """
         Convert Markdown content to Confluence storage format (XHTML)
 
@@ -60,7 +66,9 @@ class ConfluencePreprocessor(BasePreprocessor):
 
                 # Create converter options
                 options = ConfluenceConverterOptions(
-                    ignore_invalid_url=True, heading_anchors=True, render_mermaid=False
+                    ignore_invalid_url=True,
+                    heading_anchors=enable_heading_anchors,
+                    render_mermaid=False,
                 )
 
                 # Create a converter
@@ -175,16 +183,15 @@ class ConfluencePreprocessor(BasePreprocessor):
         import re
 
         # Fix 1: Handle empty ac:name attributes by moving content to attribute
-        # Pattern: <ac:parameter ac:name="">content</ac:parameter> -> <ac:parameter ac:name="content"></ac:parameter>
+        # Pattern: <ac:parameter ac:name="">content</ac:parameter>
+        #       -> <ac:parameter ac:name="content"></ac:parameter>
 
         # Fix ac:parameter with empty ac:name
-        def fix_parameter_name(match):
-            full_match = match.group(0)
+        def fix_parameter_name(match: re.Match[str]) -> str:
             content = match.group(1).strip()
             if content:
                 return f'<ac:parameter ac:name="{content}"></ac:parameter>'
-            else:
-                return '<ac:parameter ac:name="unnamed"></ac:parameter>'
+            return '<ac:parameter ac:name="unnamed"></ac:parameter>'
 
         content = re.sub(
             r'<ac:parameter\s+ac:name="">([^<]*)</ac:parameter>',
@@ -193,12 +200,14 @@ class ConfluencePreprocessor(BasePreprocessor):
         )
 
         # Also handle structured-macro anchor patterns
-        def fix_anchor_name(match):
-            content = match.group(1).strip()
-            if content:
-                return f'<ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="{content}"></ac:parameter></ac:structured-macro>'
-            else:
-                return '<ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="unnamed"></ac:parameter></ac:structured-macro>'
+        def fix_anchor_name(match: re.Match[str]) -> str:
+            anchor_content = match.group(1).strip()
+            name = anchor_content if anchor_content else "unnamed"
+            return (
+                f'<ac:structured-macro ac:name="anchor" ac:schema-version="1">'
+                f'<ac:parameter ac:name="{name}"></ac:parameter>'
+                f"</ac:structured-macro>"
+            )
 
         content = re.sub(
             r'<ac:structured-macro\s+ac:name="anchor"\s+ac:schema-version="1"><ac:parameter\s+ac:name="">([^<]*)</ac:parameter></ac:structured-macro>',
@@ -207,7 +216,7 @@ class ConfluencePreprocessor(BasePreprocessor):
         )
 
         # Fix 2: More careful attribute quoting to avoid double quotes
-        def quote_unquoted_attrs(match):
+        def quote_unquoted_attrs(match: re.Match[str]) -> str:
             attr_name = match.group(1)
             attr_value = match.group(2)
 
@@ -234,7 +243,7 @@ class ConfluencePreprocessor(BasePreprocessor):
         content = re.sub(r'(\w+)=([^"\s>]+?)(?=[\s>])', quote_unquoted_attrs, content)
 
         # Fix 3: Ensure self-closing tags are properly formatted
-        # Convert <br> to <br/>, <hr> to <hr/> etc, but only if they're not already self-closing
+        # Convert <br>/<hr>/etc to self-closing, but only if not already self-closing
         content = re.sub(
             r"<(br|hr|img|input|meta|link)(\s[^>]*)?>(?!</)", r"<\1\2/>", content
         )
@@ -250,7 +259,7 @@ class ConfluencePreprocessor(BasePreprocessor):
         content = re.sub(r'\s+\w+="[\s]*"', "", content)
 
         # Fix 7: Ensure ampersands in URLs are preserved, but escape others
-        def fix_ampersands(text):
+        def fix_ampersands(text: str) -> str:
             # Protect URLs first
             url_pattern = r'(https?://[^\s<>"]*)'
             urls = re.findall(url_pattern, text)
